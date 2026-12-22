@@ -1,0 +1,13 @@
+/llvm-src
+/picolibc-src
+/native-build
+/llvm-build
+/builtins-build
+/picolibc-build
+/picolibc-prefix
+/picolibc-cross.txt
+/headers-prefix
+/riscv-prefix
+/check
+/wasi-sdk-*
+/Toolchain-WASI.cmake
