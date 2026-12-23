@@ -34,57 +34,53 @@ all`. The sources are pinned in `build.sh` (each repository at its commit, wasi-
 the npm package in `npm/package-lock.json` (each by its hash), and the workflow's actions by their commits. The runner's own
 tools (its C++ compiler, CMake, Ninja) are Ubuntu 24.04's.
 
-`.github/workflows/build.yml` builds the package on a pull request and on `main`, tests it in Node (`npm/test/test.mjs`)
-and leaves it as the run's artifact, `npm-package`. It has no secret and publishes nothing. A pull request's package is a
-`22.1.0-dev.<run>`; `main`'s has the version at the top of [CHANGELOG.md](CHANGELOG.md).
+`.github/workflows/build.yml` builds the package on a pull request, on `main` and on a version's tag, tests it in Node
+(`npm/test/test.mjs`) and leaves it as the run's artifact, `npm-package`. A pull request's package is a
+`22.1.0-dev.<run>`; `main`'s and a tag's have the version at the top of [CHANGELOG.md](CHANGELOG.md). Only a tag's is
+published.
 
 ## Publishing a version
 
-By hand, by the owner of the `@silinx` scope on npm; there is no tag and no token in this repository.
+A tag `v<version>` publishes it, by `build.yml`: there is no token and no secret in this repository.
 
-1. Merge the change, with its version at the top of CHANGELOG.md, and wait for the `build` run of `main` to pass. A run
-   made from nothing takes some hours.
-2. Take the run's number and open its summary: it gives the package's size, its SHA-256 and its npm integrity.
-
-   ```bash
-   gh run list -R pmnmalo/clang-riscv --workflow build --branch main --limit 1
-   ```
-
-3. Download that run's artifact into an empty folder (`<run>`: the number):
+1. Merge the change, with its new version at the top of CHANGELOG.md, and wait for the `build` run of `main` to pass. A run
+   made from nothing takes some hours; the tag's starts from its cache.
+2. Tag that commit of `main` with `v` and the version, and push the tag (for `22.1.0-2`):
 
    ```bash
-   gh run download <run> -R pmnmalo/clang-riscv -n npm-package -D clang-riscv-package
-   ```
-
-4. Check that the SHA-256 is the summary's:
-
-   ```bash
-   shasum -a 256 clang-riscv-package/silinx-clang-riscv-22.1.0-1.tgz
-   ```
-
-5. Sign in to npm, look at what would be sent, then publish it (npm asks for the one-time code). `--tag latest` is needed:
-   to npm a version with a hyphen is a pre-release. `--access public`: a scoped package is private unless told.
-
-   ```bash
-   npm login
+   git tag v22.1.0-2 origin/main
    ```
 
    ```bash
-   npm publish ./clang-riscv-package/silinx-clang-riscv-22.1.0-1.tgz --access public --tag latest --dry-run
+   git push origin v22.1.0-2
    ```
+
+3. The tag's run stops at once when the tag is not the changelog's latest version, when its commit is not on `main`, or when
+   npm has that version already (`check-tag.sh`). Then it builds the package, tests it, and publishes that very file with its
+   provenance.
+4. npm may take some minutes to serve it. Check that what it serves is that file: this integrity is the one in the run's
+   summary.
 
    ```bash
-   npm publish ./clang-riscv-package/silinx-clang-riscv-22.1.0-1.tgz --access public --tag latest
+   npm view @silinx/clang-riscv@22.1.0-2 dist.integrity
    ```
 
-6. Check that what npm serves is that file: this integrity is the summary's.
+npm takes the package from that workflow alone, by its
+[trusted publishing](https://docs.npmjs.com/trusted-publishers). The package's settings on npmjs.com name the trusted
+publisher (GitHub Actions) by four values:
 
-   ```bash
-   npm view @silinx/clang-riscv@22.1.0-1 dist.integrity
-   ```
+| Field | Value |
+|---|---|
+| Organization or user | `pmnmalo` |
+| Repository | `clang-riscv` |
+| Workflow filename | `build.yml` |
+| Environment name | `npm` |
 
-A version published by hand carries no provenance statement (npm signs one only for a package published by a workflow). Once
-the package exists, npm's trusted publishing can be set for this repository, as clang-arm has it, for the next versions.
+The environment `npm` is this repository's (Settings ▸ Environments), open to the `v*` tags only. `build.yml` keeps its name:
+npm's setting names it.
+
+The first version, 22.1.0-1, was published by hand, from the artifact of a run of `main`: npm sets a trusted publisher only on
+a package that exists. It has no provenance statement and no tag here.
 
 ## Licence
 
