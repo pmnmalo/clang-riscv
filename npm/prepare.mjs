@@ -1,5 +1,5 @@
 // package.json from package-in.json. Its version: the changelog's latest (CHANGELOG.md's first "## 22.1.0-1") for a build
-// of main (RELEASE=1), the package that may be published; else the LLVM's and -dev.<this run's number>, never published.
+// of main or of a version's tag (RELEASE=1; the tag's is published); else the LLVM's and -dev.<this run's number>, never published.
 import fs from 'node:fs';
 const llvm = fs.readFileSync('../riscv-prefix/llvm-version', 'utf8').trim();
 const latest = /^## (\S+)/m.exec(fs.readFileSync('../CHANGELOG.md', 'utf8'))?.[1];

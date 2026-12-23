@@ -1,13 +1,16 @@
 # clang-riscv: clang and lld in WebAssembly with the RISC-V back end only, and their RV32IMC sysroot (build.sh), packaged as
 # @silinx/clang-riscv and tested in Node (npm/test/test.mjs).
 # Two jobs: the native LLVM and the sysroot (compiler-rt's builtins, picolibc), then clang and lld for WASI (with the
-# first one's tablegens) and the package, left as this run's artifact. It publishes nothing: no secret, a token that only
-# reads, the actions pinned by their commits; a published version is a build of main's artifact, by hand (README.md).
+# first one's tablegens) and the package, left as this run's artifact. A version's tag (v22.1.0-2), and nothing else, runs a
+# third: it publishes the package that run built and tested, on npm, with provenance (README.md). No secret and no token of
+# npm's: its trusted publishing takes GitHub's OIDC token, which is the publish job's alone, in the environment npm; npm's
+# setting names this file, so its name stays. The other jobs' token only reads; the actions are pinned by their commits.
 name: build
 
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -21,7 +24,11 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          fetch-depth: 0   # (main's history: check-tag.sh)
           persist-credentials: false
+      - name: The tag is the changelog's latest version, on main, not on npm yet
+        if: startsWith(github.ref, 'refs/tags/')
+        run: ./check-tag.sh "$GITHUB_REF_NAME"
       - name: Dependencies
         run: |
           sudo apt-get update -qq
@@ -56,6 +63,8 @@ jobs:
     needs: native
     runs-on: ubuntu-24.04
     timeout-minutes: 355
+    outputs:
+      sha256: ${{ steps.hashes.outputs.sha256 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -90,7 +99,7 @@ jobs:
       # (the packages of npm/package-lock.json, each by its hash, none of their scripts run)
       - name: The package
         env:
-          RELEASE: ${{ github.ref == 'refs/heads/main' && '1' || '' }}
+          RELEASE: ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && '1' || '' }}
         run: |
           cp LICENSE npm/ && cp THIRD-PARTY-NOTICES npm/LICENSE-third-party.txt
           cd npm
@@ -103,8 +112,13 @@ jobs:
         run: |
           mkdir -p packed && tar xzf npm/dist/*.tgz -C packed
           node npm/test/test.mjs packed/package npm/dist/test-program.elf
+      # (npm refuses a version it has already, as main's is from its publication to the next one's)
       - name: Publish check (npm's own checks, nothing sent)
-        run: npm publish ./npm/dist/*.tgz --dry-run --access public --tag latest > publish-check.log 2>&1 || { tail -20 publish-check.log; exit 1; }
+        run: |
+          V="$(node -p "require('./npm/package.json').version")"
+          CODE="$(curl -sS --retry 3 -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/@silinx%2fclang-riscv/$V")"
+          if [ "$CODE" = 200 ]; then echo "::notice::$V is on npm already: npm's checks not run"; exit 0; fi
+          npm publish ./npm/dist/*.tgz --dry-run --access public --tag latest > publish-check.log 2>&1 || { tail -20 publish-check.log; exit 1; }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
@@ -112,8 +126,10 @@ jobs:
         run: node npm/test/test.mjs packed/package
       # (what is published is compared with these: README.md)
       - name: The package's size and hashes
+        id: hashes
         run: |
           cd npm/dist
+          echo "sha256=$(sha256sum *.tgz | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           for f in *.tgz; do
             echo "$f: $(stat -c %s "$f") bytes"
             echo "SHA-256 $(sha256sum "$f" | cut -d' ' -f1)"
@@ -125,3 +141,46 @@ jobs:
           path: |
             npm/dist/*.tgz
             npm/dist/test-program.elf
+
+  publish:
+    needs: wasi
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    # the environment npm: its deployment rule takes the v* tags only, and npm's trusted publisher names it, so a job of
+    # another ref (a branch, a pull request) gets no publishing token
+    environment: npm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      id-token: write         # npm's trusted publishing and provenance (GitHub's OIDC token)
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: npm-package
+          path: out
+      - name: The package is the one built and tested, its version the tag's, not on npm yet
+        env:
+          SHA256: ${{ needs.wasi.outputs.sha256 }}
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          F="out/silinx-clang-riscv-$V.tgz"
+          test -f "$F" || { echo "::error::no $F in this run's artifact: $(ls out)"; exit 1; }
+          test "$(sha256sum "$F" | cut -d' ' -f1)" = "$SHA256" || { echo "::error::$F is not the package this run tested"; exit 1; }
+          test "$(tar xzOf "$F" package/package.json | jq -r '"\(.name) \(.version)"')" = "@silinx/clang-riscv $V" || { echo "::error::$F is not @silinx/clang-riscv $V"; exit 1; }
+          CODE="$(curl -sS --retry 3 -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/@silinx%2fclang-riscv/$V")"
+          test "$CODE" != 200 || { echo "::error::@silinx/clang-riscv $V is on npm already: nothing published"; exit 1; }
+          test "$CODE" = 404 || { echo "::error::npm's registry answered $CODE for $V: nothing published"; exit 1; }
+      # npm 11.21.0 (trusted publishing needs 11.5.1 or later), its tarball checked against the integrity pinned here, then
+      # installed from that file. --tag latest: to npm a version with a hyphen is a pre-release
+      - name: Publish
+        env:
+          NPM_TARBALL: https://registry.npmjs.org/npm/-/npm-11.21.0.tgz
+          NPM_INTEGRITY: sha512-Zov8KhamNneiLdELtj5YALtNmJW4L4fCLTzjfpzXG2w6MSHcf0UxgdlK5uloCuksWT+7mGUU7wi79cO6RqivPg==
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/npm.tgz" "$NPM_TARBALL"
+          test "sha512-$(openssl dgst -sha512 -binary "$RUNNER_TEMP/npm.tgz" | base64 -w0)" = "$NPM_INTEGRITY" || { echo "::error::$NPM_TARBALL is not the tarball of its pinned integrity"; exit 1; }
+          npm install --global "$RUNNER_TEMP/npm.tgz" --ignore-scripts --no-audit --no-fund
+          npm --version
+          npm publish "./out/silinx-clang-riscv-${GITHUB_REF_NAME#v}.tgz" --provenance --access public --tag latest --ignore-scripts
