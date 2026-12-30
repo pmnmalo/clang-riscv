@@ -1,7 +1,7 @@
 #!/bin/sh -ex
 # clang-riscv: LLVM's clang and lld built for WebAssembly (WASI) with the RISC-V back end only, for Silinx
 # (pmnmalo/Silinx#9232: an ESP32-C3's C program, RV32IMC bare metal, compiled in the browser edition). The recipe is
-# pmnmalo/clang-arm's, itself YoWASP's (YoWASP/clang's build.sh, its LLVM with the WASI patch):
+# pmnmalo/clang-arm's, itself YoWASP's (YoWASP/clang's build.sh, its WASI patch of LLVM: patches/):
 #   1. a native LLVM (its tblgens, clang and lld, RISC-V only): the WASI build's tablegen, and the sysroot's compiler;
 #   2. the sysroot (riscv-prefix/usr): clang's resource headers (the common ones and RISC-V's), compiler-rt's builtins and
 #      picolibc for RV32IMC with the ilp32 ABI (no floating-point unit, no atomic instructions);
@@ -9,10 +9,10 @@
 # Every source is pinned: a repository at its commit, a download by its SHA-256.
 #   ./build.sh [native sysroot wasi]   (the stages to run, all by default; CI runs them as two jobs)
 
-# pinned: {"kind":"commit","name":"LLVM (YoWASP's llvm-project: llvmorg-22.1.0 and its WASI patch)","repo":"YoWASP/llvm-project","match":"LLVM_REF=(?<commit>[0-9a-f]{40})"}
-LLVM_REPO=https://github.com/YoWASP/llvm-project
-LLVM_REF=97196c8eeb1d495fa43bb8af2fb26af5ef5b89fb
-LLVM_VERSION=22.1.0
+# pinned: {"kind":"tag","name":"LLVM (@silinx/clang-riscv)","repo":"llvm/llvm-project","match":"LLVM_VERSION=(?<tag>[\\d.]+)","prefix":"llvmorg-"}
+LLVM_REPO=https://github.com/llvm/llvm-project
+LLVM_REF=8bd1f7f0e77138b8a5a310dd1d74e74510aa32a3
+LLVM_VERSION=23.1.8
 # pinned: {"kind":"tag","name":"picolibc","repo":"picolibc/picolibc","match":"PICOLIBC_TAG=(?<tag>[\\d.]+)"}
 PICOLIBC_REPO=https://github.com/picolibc/picolibc
 PICOLIBC_TAG=1.8.12
@@ -34,7 +34,7 @@ fetch() { # <dir> <repo> <commit>
   test "$(git -C "$1" rev-parse HEAD)" = "$3"
 }
 fetch llvm-src $LLVM_REPO $LLVM_REF
-# (our patches on YoWASP's: patches/*.patch, each said in its header; applied once, one that no longer applies fails the build)
+# (LLVM's own source and patches/*.patch, each said in its header; applied once, one that no longer applies fails the build)
 for p in "$HERE"/patches/*.patch; do git -C llvm-src apply --reverse --check "$p" 2>/dev/null || git -C llvm-src apply "$p"; done
 if has sysroot; then fetch picolibc-src $PICOLIBC_REPO $PICOLIBC_REF; fi
 export SOURCE_DATE_EPOCH=$(git -C llvm-src log -1 --format=%ct)
@@ -181,5 +181,5 @@ cmake -G Ninja -B llvm-build -S llvm-src/llvm \
   -DLLD_BUILD_TOOLS=OFF \
   -DDEFAULT_SYSROOT=/usr \
   -DCLANG_RESOURCE_DIR=/usr
-cmake --build llvm-build --target llvm-driver
+cmake --build llvm-build --target llvm-driver -- -k 0   # (-k 0: a file that does not compile stops no other, so one run shows them all)
 ls -l llvm-build/bin/llvm
