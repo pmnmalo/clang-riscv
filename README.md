@@ -6,8 +6,8 @@ instructions, as the ESP32-C3's. [Silinx](https://github.com/pmnmalo/Silinx) is 
 programs with it in the browser edition ([pmnmalo/Silinx#9232](https://github.com/pmnmalo/Silinx/issues/9232)).
 
 It follows [pmnmalo/clang-arm](https://github.com/pmnmalo/clang-arm), itself
-[YoWASP/clang](https://github.com/YoWASP/clang)'s recipe and its LLVM (llvmorg-22.1.0 with YoWASP's WASI patch), and is run
-by [@yowasp/runtime](https://github.com/YoWASP/runtime-js). The npm package is `@silinx/clang-riscv`.
+[YoWASP/clang](https://github.com/YoWASP/clang)'s recipe, with LLVM's own source (llvmorg-23.1.8) and YoWASP's WASI patch
+ported to it (`patches/llvm-wasi.patch`), and is run by [@yowasp/runtime](https://github.com/YoWASP/runtime-js). The npm package is `@silinx/clang-riscv`.
 
 ## Use
 
@@ -36,7 +36,7 @@ tools (its C++ compiler, CMake, Ninja) are Ubuntu 24.04's.
 
 `.github/workflows/build.yml` builds the package on a pull request, on `main` and on a version's tag, tests it in Node
 (`npm/test/test.mjs`) and leaves it as the run's artifact, `npm-package`. A pull request's package is a
-`22.1.0-dev.<run>`; `main`'s and a tag's have the version at the top of [CHANGELOG.md](CHANGELOG.md). Only a tag's is
+`23.1.8-dev.<run>`; `main`'s and a tag's have the version at the top of [CHANGELOG.md](CHANGELOG.md). Only a tag's is
 published.
 
 ## Publishing a version
@@ -45,14 +45,14 @@ A tag `v<version>` publishes it, by `build.yml`: there is no token and no secret
 
 1. Merge the change, with its new version at the top of CHANGELOG.md, and wait for the `build` run of `main` to pass. A run
    made from nothing takes some hours; the tag's starts from its cache.
-2. Tag that commit of `main` with `v` and the version, and push the tag (for `22.1.0-2`):
+2. Tag that commit of `main` with `v` and the version, and push the tag (for `23.1.8-1`):
 
    ```bash
-   git tag v22.1.0-2 origin/main
+   git tag v23.1.8-1 origin/main
    ```
 
    ```bash
-   git push origin v22.1.0-2
+   git push origin v23.1.8-1
    ```
 
 3. The tag's run stops at once when the tag is not the changelog's latest version, when its commit is not on `main`, or when
@@ -62,7 +62,7 @@ A tag `v<version>` publishes it, by `build.yml`: there is no token and no secret
    summary.
 
    ```bash
-   npm view @silinx/clang-riscv@22.1.0-2 dist.integrity
+   npm view @silinx/clang-riscv@23.1.8-1 dist.integrity
    ```
 
 npm takes the package from that workflow alone, by its
