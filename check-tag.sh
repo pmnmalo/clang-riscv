@@ -1,5 +1,5 @@
 #!/bin/bash
-# A version's tag checked before its build (.github/workflows/build.yml): ./check-tag.sh v22.1.0-2, in a clone with main's
+# A version's tag checked before its build (.github/workflows/build.yml): ./check-tag.sh v23.1.8-1, in a clone with main's
 # history. The tag is v and the changelog's latest version, its commit (HEAD) is on main, and npm has no such version.
 set -euo pipefail
 cd "$(dirname "$0")"
