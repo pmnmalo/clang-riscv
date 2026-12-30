@@ -140,6 +140,7 @@ jobs:
             echo "npm integrity sha512-$(openssl dgst -sha512 -binary "$f" | base64 -w0)"
           done | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: success() || failure()   # (a package that fails its test too, to be read; the publish job asks for the test passed)
         with:
           name: npm-package
           path: |
